@@ -48,11 +48,18 @@ namespace FANN {
    outputs that differ much from the desired, while not targeting outputs that only differ a little
    that much. This activation function is not recommended for cascade training and incremental
    training.
+        ERRORFUNC_CROSS_ENTROPY - Cross-entropy error function. Output neurons must use SIGMOID,
+   SIGMOID_STEPWISE, SIGMOID_SYMMETRIC or SIGMOID_SYMMETRIC_STEPWISE. See
+   <fann_errorfunc_enum> for details.
 
         See also:
                 <neural_net::set_train_error_function>, <neural_net::get_train_error_function>
 */
-enum error_function_enum { ERRORFUNC_LINEAR = FANN_ERRORFUNC_LINEAR, ERRORFUNC_TANH };
+enum error_function_enum {
+  ERRORFUNC_LINEAR = FANN_ERRORFUNC_LINEAR,
+  ERRORFUNC_TANH = FANN_ERRORFUNC_TANH,
+  ERRORFUNC_CROSS_ENTROPY = FANN_ERRORFUNC_CROSS_ENTROPY
+};
 
 /* Enum: stop_function_enum
         Stop criteria used during training.

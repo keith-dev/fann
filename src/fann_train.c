@@ -207,6 +207,26 @@ FANN_EXTERNAL void FANN_API fann_reset_MSE(struct fann *ann) {
 
 #ifndef FIXEDFANN
 
+/* Error and activation function values can arrive unvalidated from a .net file, so name
+   lookups for error messages are bounds-checked. */
+static const char *fann_enum_name(const char *const *names, size_t count, size_t value) {
+  return value < count ? names[value] : "unknown";
+}
+#define FANN_ENUM_NAME(names, value) \
+  fann_enum_name(names, sizeof(names) / sizeof((names)[0]), (size_t)(value))
+
+static int fann_cross_entropy_compatible(enum fann_activationfunc_enum activation_function) {
+  switch (activation_function) {
+    case FANN_SIGMOID:
+    case FANN_SIGMOID_STEPWISE:
+    case FANN_SIGMOID_SYMMETRIC:
+    case FANN_SIGMOID_SYMMETRIC_STEPWISE:
+      return 1;
+    default:
+      return 0;
+  }
+}
+
 /* INTERNAL FUNCTION
     compute the error at the network output
         (usually, after forward propagation of a certain input vector, fann_run)
@@ -215,6 +235,8 @@ FANN_EXTERNAL void FANN_API fann_reset_MSE(struct fann *ann) {
 
         After this train_errors in the output layer will be set to:
         neuron_value_derived * (desired_output - neuron_value)
+        or, for FANN_ERRORFUNC_CROSS_ENTROPY, 2 * steepness * (desired_output - neuron_value),
+        halved for symmetric outputs
  */
 void fann_compute_MSE(struct fann *ann, fann_type *desired_output) {
   fann_type neuron_value, neuron_diff, *error_it = 0, *error_begin = 0;
@@ -235,6 +257,20 @@ void fann_compute_MSE(struct fann *ann, fann_type *desired_output) {
   }
   error_begin = ann->train_errors;
 
+  if (ann->train_error_function == FANN_ERRORFUNC_CROSS_ENTROPY) {
+    const struct fann_neuron *neuron_it;
+    for (neuron_it = last_layer_begin; neuron_it != last_layer_end; ++neuron_it) {
+      if (!fann_cross_entropy_compatible(neuron_it->activation_function)) {
+        fann_error((struct fann_error *)ann, FANN_E_CANT_USE_ERRORFUNC,
+                   FANN_ENUM_NAME(FANN_ERRORFUNC_NAMES, ann->train_error_function),
+                   FANN_ENUM_NAME(FANN_ACTIVATIONFUNC_NAMES, neuron_it->activation_function));
+        /* Checked before any error is written, so train_errors stays all zero: the sample
+           contributes no error, rather than training some outputs and not others. */
+        return;
+      }
+    }
+  }
+
 #ifdef DEBUGTRAIN
   printf("\ncalculate errors\n");
 #endif
@@ -247,19 +283,29 @@ void fann_compute_MSE(struct fann *ann, fann_type *desired_output) {
 
     neuron_diff = fann_update_MSE(ann, last_layer_begin, neuron_diff);
 
-    if (ann->train_error_function) { /* TODO make switch when more functions */
-      if (neuron_diff < -.9999999)
-        neuron_diff = -17.0;
-      else if (neuron_diff > .9999999)
-        neuron_diff = 17.0;
-      else
-        neuron_diff = (fann_type)log((1.0 + neuron_diff) / (1.0 - neuron_diff));
+    switch (ann->train_error_function) {
+      default: /* out-of-range values took the TANH path under the old truthiness test */
+      case FANN_ERRORFUNC_TANH:
+        if (neuron_diff < -.9999999)
+          neuron_diff = -17.0;
+        else if (neuron_diff > .9999999)
+          neuron_diff = 17.0;
+        else
+          neuron_diff = (fann_type)log((1.0 + neuron_diff) / (1.0 - neuron_diff));
+        /* fall through */
+      case FANN_ERRORFUNC_LINEAR:
+        *error_it = fann_activation_derived(last_layer_begin->activation_function,
+                                            last_layer_begin->activation_steepness, neuron_value,
+                                            last_layer_begin->sum) *
+                    neuron_diff;
+        break;
+      case FANN_ERRORFUNC_CROSS_ENTROPY:
+        /* The 1/(y(1-y)) in the loss derivative cancels the activation derivative 2*s*y(1-y),
+           leaving 2*s*diff. For symmetric outputs, fann_update_MSE has already halved diff, which
+           is exactly the rescaling from -1..1 onto 0..1. */
+        *error_it = 2.0f * last_layer_begin->activation_steepness * neuron_diff;
+        break;
     }
-
-    *error_it = fann_activation_derived(last_layer_begin->activation_function,
-                                        last_layer_begin->activation_steepness, neuron_value,
-                                        last_layer_begin->sum) *
-                neuron_diff;
 
     desired_output++;
     error_it++;

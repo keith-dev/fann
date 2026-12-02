@@ -292,11 +292,24 @@ static char const *const FANN_ACTIVATIONFUNC_NAMES[] = {"FANN_LINEAR",
         outputs that differ much from the desired, while not targeting outputs that only
         differ a little that much. This activation function is not recommended for cascade
         training and incremental training.
+      FANN_ERRORFUNC_CROSS_ENTROPY - Cross-entropy error function. Only valid when every output
+        neuron uses FANN_SIGMOID, FANN_SIGMOID_STEPWISE, FANN_SIGMOID_SYMMETRIC or
+        FANN_SIGMOID_SYMMETRIC_STEPWISE; any other output activation function is reported as
+        FANN_E_CANT_USE_ERRORFUNC. Desired outputs lie in 0..1 for sigmoid outputs and -1..1
+        for symmetric outputs (which are mapped onto 0..1), normally the extremes. The error
+        propagated from an output neuron is 2*s*(desired - actual) for sigmoid outputs and
+        s*(desired - actual) for symmetric outputs, with no activation-derivative factor, so
+        learning does not stall on outputs saturated at the wrong value. The reported MSE is
+        still the mean squared error.
 
     See also:
       <fann_set_train_error_function>, <fann_get_train_error_function>
 */
-enum fann_errorfunc_enum { FANN_ERRORFUNC_LINEAR = 0, FANN_ERRORFUNC_TANH };
+enum fann_errorfunc_enum {
+  FANN_ERRORFUNC_LINEAR = 0,
+  FANN_ERRORFUNC_TANH,
+  FANN_ERRORFUNC_CROSS_ENTROPY
+};
 
 /* Constant: FANN_ERRORFUNC_NAMES
 
@@ -309,7 +322,8 @@ enum fann_errorfunc_enum { FANN_ERRORFUNC_LINEAR = 0, FANN_ERRORFUNC_TANH };
     See Also:
       <fann_errorfunc_enum>
 */
-static char const *const FANN_ERRORFUNC_NAMES[] = {"FANN_ERRORFUNC_LINEAR", "FANN_ERRORFUNC_TANH"};
+static char const *const FANN_ERRORFUNC_NAMES[] = {"FANN_ERRORFUNC_LINEAR", "FANN_ERRORFUNC_TANH",
+                                                   "FANN_ERRORFUNC_CROSS_ENTROPY"};
 
 /* Enum: fann_stopfunc_enum
 

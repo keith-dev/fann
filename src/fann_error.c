@@ -180,6 +180,10 @@ void fann_error(struct fann_error *errdat, const enum fann_errno_enum errno_f, .
              "The parameters for create_standard are wrong, either too few parameters provided or "
              "a negative/very high value provided.\n");
       break;
+    case FANN_E_CANT_USE_ERRORFUNC:
+      vsnprintf(errstr, errstr_max,
+                "Error function %s can't be used with output activation function %s.\n", ap);
+      break;
   }
   va_end(ap);
 

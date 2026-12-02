@@ -64,6 +64,8 @@ struct fann_error;
     FANN_E_OUTPUT_NO_MATCH - The number of output neurons in the ann and data don't match
         FANN_E_WRONG_PARAMETERS_FOR_CREATE - The parameters for create_standard are wrong, either
    too few parameters provided or a negative/very high value provided
+        FANN_E_CANT_USE_ERRORFUNC - The training error function can't be used with an output
+   neuron's activation function
 */
 enum fann_errno_enum {
   FANN_E_NO_ERROR = 0,
@@ -87,7 +89,8 @@ enum fann_errno_enum {
   FANN_E_SCALE_NOT_PRESENT,
   FANN_E_INPUT_NO_MATCH,
   FANN_E_OUTPUT_NO_MATCH,
-  FANN_E_WRONG_PARAMETERS_FOR_CREATE
+  FANN_E_WRONG_PARAMETERS_FOR_CREATE,
+  FANN_E_CANT_USE_ERRORFUNC
 };
 
 /* Group: Error Handling */
