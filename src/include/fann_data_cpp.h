@@ -49,8 +49,8 @@ namespace FANN {
    that much. This activation function is not recommended for cascade training and incremental
    training.
         ERRORFUNC_CROSS_ENTROPY - Cross-entropy error function. Output neurons must use SIGMOID,
-   SIGMOID_STEPWISE, SIGMOID_SYMMETRIC or SIGMOID_SYMMETRIC_STEPWISE. See
-   <fann_errorfunc_enum> for details.
+   SIGMOID_STEPWISE, SIGMOID_SYMMETRIC, SIGMOID_SYMMETRIC_STEPWISE or SOFTMAX, and SOFTMAX
+   outputs can only be trained with this error function. See <fann_errorfunc_enum> for details.
 
         See also:
                 <neural_net::set_train_error_function>, <neural_net::get_train_error_function>
@@ -217,6 +217,11 @@ enum training_algorithm_enum {
      * y = x<0? 0.01*x: x
      * d = x<0? 0.01: 1
 
+    FANN_SOFTMAX - Softmax over the output layer; output layer only, floating point only,
+     trained only with ERRORFUNC_CROSS_ENTROPY and non-negative desired outputs that sum to 1.
+     * span: 0 <= y <= 1, and the softmax outputs sum to 1
+     * y_i = exp(2*s*x_i) / sum_j exp(2*s*x_j)
+
         See also:
                 <neural_net::set_activation_function_hidden>,
                 <neural_net::set_activation_function_output>
@@ -239,7 +244,8 @@ enum activation_function_enum {
   SIN_SYMMETRIC,
   COS_SYMMETRIC,
   LINEAR_PIECE_RECT,
-  LINEAR_PIECE_RECT_LEAKY
+  LINEAR_PIECE_RECT_LEAKY,
+  SOFTMAX = FANN_SOFTMAX
 };
 
 /* Enum: network_type_enum

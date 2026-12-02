@@ -498,6 +498,51 @@ FANN_EXTERNAL struct fann *FANN_API fann_create_shortcut_array(unsigned int num_
   return ann;
 }
 
+#ifndef FIXEDFANN
+/* Bias neurons have no incoming connections and keep their constant value. */
+static int fann_is_softmax_neuron(const struct fann_neuron *neuron) {
+  return neuron->activation_function == FANN_SOFTMAX && neuron->first_con != neuron->last_con;
+}
+
+/* INTERNAL FUNCTION
+   Normalises the FANN_SOFTMAX neurons of a layer after fann_run has stored each one's
+   steepness-scaled sum.
+ */
+static void fann_softmax_layer(struct fann_layer *layer) {
+  struct fann_neuron *neuron_it;
+  fann_type max_sum = 0;
+  fann_type total = 0;
+  int found = 0;
+
+  for (neuron_it = layer->first_neuron; neuron_it != layer->last_neuron; ++neuron_it) {
+    if (!fann_is_softmax_neuron(neuron_it)) {
+      continue;
+    }
+    if (!found || neuron_it->sum > max_sum) {
+      max_sum = neuron_it->sum;
+    }
+    found = 1;
+  }
+
+  /* Subtracting the largest sum doesn't change the result but keeps exp() from overflowing;
+     the largest term is then exp(0) = 1, so total can't be zero. */
+  for (neuron_it = layer->first_neuron; neuron_it != layer->last_neuron; ++neuron_it) {
+    if (!fann_is_softmax_neuron(neuron_it)) {
+      continue;
+    }
+    neuron_it->value = (fann_type)FANN_EXP(2.0f * (neuron_it->sum - max_sum));
+    total += neuron_it->value;
+  }
+
+  for (neuron_it = layer->first_neuron; neuron_it != layer->last_neuron; ++neuron_it) {
+    if (!fann_is_softmax_neuron(neuron_it)) {
+      continue;
+    }
+    neuron_it->value /= total;
+  }
+}
+#endif
+
 FANN_EXTERNAL fann_type *FANN_API fann_run(struct fann *ann, fann_type *input) {
   struct fann_neuron *neuron_it, *last_neuron, *neurons, **neuron_pointers;
   unsigned int i, num_connections, num_input, num_output;
@@ -522,6 +567,7 @@ FANN_EXTERNAL fann_type *FANN_API fann_run(struct fann *ann, fann_type *input) {
   unsigned int last_activation_function = 0;
 #else
   fann_type max_sum = 0;
+  int softmax_in_layer;
 #endif
 
   /* first set the input */
@@ -547,6 +593,9 @@ FANN_EXTERNAL fann_type *FANN_API fann_run(struct fann *ann, fann_type *input) {
   last_layer = ann->last_layer;
   for (layer_it = ann->first_layer + 1; layer_it != last_layer; layer_it++) {
     last_neuron = layer_it->last_neuron;
+#ifndef FIXEDFANN
+    softmax_in_layer = 0;
+#endif
     for (neuron_it = layer_it->first_neuron; neuron_it != last_neuron; neuron_it++) {
       if (neuron_it->first_con == neuron_it->last_con) {
         /* bias neurons */
@@ -705,6 +754,7 @@ FANN_EXTERNAL fann_type *FANN_API fann_run(struct fann *ann, fann_type *input) {
         case FANN_GAUSSIAN_STEPWISE:
         case FANN_SIN_SYMMETRIC:
         case FANN_COS_SYMMETRIC:
+        case FANN_SOFTMAX:
           fann_error((struct fann_error *)ann, FANN_E_CANT_USE_ACTIVATION);
           break;
       }
@@ -722,8 +772,20 @@ FANN_EXTERNAL fann_type *FANN_API fann_run(struct fann *ann, fann_type *input) {
       neuron_it->sum = neuron_sum;
 
       fann_activation_switch(activation_function, neuron_sum, neuron_it->value);
+      if (activation_function == FANN_SOFTMAX) {
+        softmax_in_layer = 1;
+      }
 #endif
     }
+#ifndef FIXEDFANN
+    if (softmax_in_layer) {
+      if (layer_it == last_layer - 1) {
+        fann_softmax_layer(layer_it);
+      } else {
+        fann_error((struct fann_error *)ann, FANN_E_CANT_USE_ACTIVATION);
+      }
+    }
+#endif
   }
 
   /* set the output */

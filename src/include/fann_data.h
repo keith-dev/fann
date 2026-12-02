@@ -218,6 +218,17 @@ static char const *const FANN_TRAIN_NAMES[] = {"FANN_TRAIN_INCREMENTAL", "FANN_T
       * y = x<0? 0.01*x: x
       * d = x<0? 0.01: 1
 
+    FANN_SOFTMAX - Softmax over the output layer.
+      * Output layer only; a hidden softmax neuron is reported as FANN_E_CANT_USE_ACTIVATION.
+        Not available in the fixed point library.
+      * span: 0 <= y <= 1, and the softmax outputs sum to 1 (a lone softmax output is 1)
+      * y_i = exp(2*s*x_i) / sum_j exp(2*s*x_j), over the output neurons using FANN_SOFTMAX
+      * The 2*s scaling matches FANN_SIGMOID, so the default steepness of 0.5 gives the standard
+        softmax; steepness acts as an inverse temperature.
+      * Training requires FANN_ERRORFUNC_CROSS_ENTROPY and desired outputs that are
+        non-negative and sum to 1, normally one-hot. Its derivative couples every output, which
+        the per-neuron derivative used by the other error functions can't express.
+
     See also:
       <fann_set_activation_function_layer>, <fann_set_activation_function_hidden>,
       <fann_set_activation_function_output>, <fann_set_activation_steepness>,
@@ -247,7 +258,8 @@ enum fann_activationfunc_enum {
   FANN_SIN,
   FANN_COS,
   FANN_LINEAR_PIECE_RECT,
-  FANN_LINEAR_PIECE_RECT_LEAKY
+  FANN_LINEAR_PIECE_RECT_LEAKY,
+  FANN_SOFTMAX
 };
 
 /* Constant: FANN_ACTIVATIONFUNC_NAMES
@@ -280,7 +292,8 @@ static char const *const FANN_ACTIVATIONFUNC_NAMES[] = {"FANN_LINEAR",
                                                         "FANN_SIN",
                                                         "FANN_COS",
                                                         "FANN_LINEAR_PIECE_RECT",
-                                                        "FANN_LINEAR_PIECE_RECT_LEAKY"};
+                                                        "FANN_LINEAR_PIECE_RECT_LEAKY",
+                                                        "FANN_SOFTMAX"};
 
 /* Enum: fann_errorfunc_enum
 
@@ -293,14 +306,15 @@ static char const *const FANN_ACTIVATIONFUNC_NAMES[] = {"FANN_LINEAR",
         differ a little that much. This activation function is not recommended for cascade
         training and incremental training.
       FANN_ERRORFUNC_CROSS_ENTROPY - Cross-entropy error function. Only valid when every output
-        neuron uses FANN_SIGMOID, FANN_SIGMOID_STEPWISE, FANN_SIGMOID_SYMMETRIC or
-        FANN_SIGMOID_SYMMETRIC_STEPWISE; any other output activation function is reported as
-        FANN_E_CANT_USE_ERRORFUNC. Desired outputs lie in 0..1 for sigmoid outputs and -1..1
-        for symmetric outputs (which are mapped onto 0..1), normally the extremes. The error
-        propagated from an output neuron is 2*s*(desired - actual) for sigmoid outputs and
-        s*(desired - actual) for symmetric outputs, with no activation-derivative factor, so
-        learning does not stall on outputs saturated at the wrong value. The reported MSE is
-        still the mean squared error.
+        neuron uses FANN_SIGMOID, FANN_SIGMOID_STEPWISE, FANN_SIGMOID_SYMMETRIC,
+        FANN_SIGMOID_SYMMETRIC_STEPWISE or FANN_SOFTMAX; any other output activation function is
+        reported as FANN_E_CANT_USE_ERRORFUNC. Desired outputs lie in 0..1 for sigmoid outputs
+        and -1..1 for symmetric outputs (which are mapped onto 0..1), normally the extremes; for
+        softmax outputs they are non-negative and sum to 1, normally one-hot. FANN_SOFTMAX outputs
+        can only be trained with this error function. The error propagated from an output neuron
+        is 2*s*(desired - actual) for sigmoid and softmax outputs and s*(desired - actual) for
+        symmetric outputs, with no activation-derivative factor, so learning does not stall on
+        outputs saturated at the wrong value. The reported MSE is still the mean squared error.
 
     See also:
       <fann_set_train_error_function>, <fann_get_train_error_function>

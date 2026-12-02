@@ -73,6 +73,7 @@ fann_type fann_activation_derived(unsigned int activation_function, fann_type st
     case FANN_COS:
       return (fann_type)fann_cos_derive(steepness, sum);
     case FANN_THRESHOLD:
+    case FANN_SOFTMAX:
       fann_error(NULL, FANN_E_CANT_TRAIN_ACTIVATION);
   }
   return 0;
@@ -133,6 +134,7 @@ fann_type fann_update_MSE(struct fann *ann, struct fann_neuron *neuron, fann_typ
     case FANN_LINEAR_PIECE_RECT_LEAKY:
     case FANN_SIN:
     case FANN_COS:
+    case FANN_SOFTMAX:
       break;
   }
 
@@ -215,16 +217,23 @@ static const char *fann_enum_name(const char *const *names, size_t count, size_t
 #define FANN_ENUM_NAME(names, value) \
   fann_enum_name(names, sizeof(names) / sizeof((names)[0]), (size_t)(value))
 
-static int fann_cross_entropy_compatible(enum fann_activationfunc_enum activation_function) {
-  switch (activation_function) {
-    case FANN_SIGMOID:
-    case FANN_SIGMOID_STEPWISE:
-    case FANN_SIGMOID_SYMMETRIC:
-    case FANN_SIGMOID_SYMMETRIC_STEPWISE:
-      return 1;
-    default:
-      return 0;
+static int fann_errorfunc_compatible(enum fann_errorfunc_enum error_function,
+                                     enum fann_activationfunc_enum activation_function) {
+  if (error_function == FANN_ERRORFUNC_CROSS_ENTROPY) {
+    switch (activation_function) {
+      case FANN_SIGMOID:
+      case FANN_SIGMOID_STEPWISE:
+      case FANN_SIGMOID_SYMMETRIC:
+      case FANN_SIGMOID_SYMMETRIC_STEPWISE:
+      case FANN_SOFTMAX:
+        return 1;
+      default:
+        return 0;
+    }
   }
+  /* The other error functions multiply by a per-neuron derivative; softmax's derivative
+     couples every output, so only cross-entropy (where it cancels) can train it. */
+  return activation_function != FANN_SOFTMAX;
 }
 
 /* INTERNAL FUNCTION
@@ -243,6 +252,7 @@ void fann_compute_MSE(struct fann *ann, fann_type *desired_output) {
   struct fann_neuron *last_layer_begin = (ann->last_layer - 1)->first_neuron;
   const struct fann_neuron *last_layer_end = last_layer_begin + ann->num_output;
   const struct fann_neuron *first_neuron = ann->first_layer->first_neuron;
+  const struct fann_neuron *neuron_it;
 
   /* if no room allocated for the error variabels, allocate it now */
   if (ann->train_errors == NULL) {
@@ -257,17 +267,14 @@ void fann_compute_MSE(struct fann *ann, fann_type *desired_output) {
   }
   error_begin = ann->train_errors;
 
-  if (ann->train_error_function == FANN_ERRORFUNC_CROSS_ENTROPY) {
-    const struct fann_neuron *neuron_it;
-    for (neuron_it = last_layer_begin; neuron_it != last_layer_end; ++neuron_it) {
-      if (!fann_cross_entropy_compatible(neuron_it->activation_function)) {
-        fann_error((struct fann_error *)ann, FANN_E_CANT_USE_ERRORFUNC,
-                   FANN_ENUM_NAME(FANN_ERRORFUNC_NAMES, ann->train_error_function),
-                   FANN_ENUM_NAME(FANN_ACTIVATIONFUNC_NAMES, neuron_it->activation_function));
-        /* Checked before any error is written, so train_errors stays all zero: the sample
-           contributes no error, rather than training some outputs and not others. */
-        return;
-      }
+  for (neuron_it = last_layer_begin; neuron_it != last_layer_end; ++neuron_it) {
+    if (!fann_errorfunc_compatible(ann->train_error_function, neuron_it->activation_function)) {
+      fann_error((struct fann_error *)ann, FANN_E_CANT_USE_ERRORFUNC,
+                 FANN_ENUM_NAME(FANN_ERRORFUNC_NAMES, ann->train_error_function),
+                 FANN_ENUM_NAME(FANN_ACTIVATIONFUNC_NAMES, neuron_it->activation_function));
+      /* Checked before any error is written, so train_errors stays all zero: the sample
+         contributes no error, rather than training some outputs and not others. */
+      return;
     }
   }
 
@@ -302,7 +309,8 @@ void fann_compute_MSE(struct fann *ann, fann_type *desired_output) {
       case FANN_ERRORFUNC_CROSS_ENTROPY:
         /* The 1/(y(1-y)) in the loss derivative cancels the activation derivative 2*s*y(1-y),
            leaving 2*s*diff. For symmetric outputs, fann_update_MSE has already halved diff, which
-           is exactly the rescaling from -1..1 onto 0..1. */
+           is exactly the rescaling from -1..1 onto 0..1. For softmax with targets that sum to 1 the
+           full Jacobian collapses to the same 2*s*diff per output. */
         *error_it = 2.0f * last_layer_begin->activation_steepness * neuron_diff;
         break;
     }

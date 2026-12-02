@@ -684,6 +684,7 @@ fann_type fann_train_candidates_epoch(struct fann *ann, struct fann_train_data *
         case FANN_LINEAR_PIECE_RECT_LEAKY:
         case FANN_SIN:
         case FANN_COS:
+        case FANN_SOFTMAX:
           break;
       }
     }
